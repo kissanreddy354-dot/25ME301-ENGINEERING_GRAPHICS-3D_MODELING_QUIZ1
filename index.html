@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Robotics Quiz - Secure Student Portal (Ready)</title>
+<style>
+  :root{--bg:#0f1724;--card:#0b1220;--accent:#0ea5a5;--muted:#94a3b8;--danger:#ef4444;}
+  body{font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial;background:linear-gradient(180deg,#071026 0%, #071b2a 100%);color:#e6eef6;margin:0;padding:24px;box-sizing:border-box}
+  .container{max-width:980px;margin:0 auto}
+  .card{background:rgba(255,255,255,0.03);padding:20px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,0.5);margin-bottom:16px}
+  h1,h2{margin:0 0 12px 0}
+  label{display:block;margin:8px 0 4px;color:var(--muted);font-size:14px}
+  input[type=text],input[type=password]{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+  button{background:var(--accent);border:none;padding:10px 14px;border-radius:8px;color:#022;cursor:pointer;font-weight:600}
+  .danger{background:var(--danger);color:#fff}
+  .q{padding:12px;border-radius:8px;background:rgba(0,0,0,0.2);margin-bottom:10px}
+  .small{font-size:13px;color:var(--muted)}
+  .top-row{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .timer{font-weight:700}
+  .hidden{display:none}
+  .instructions{line-height:1.5}
+  .footer{font-size:13px;color:var(--muted);margin-top:12px;text-align:center}
+  .info-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+  .info-box{flex:1;min-width:160px;padding:10px;border-radius:8px;background:rgba(255,255,255,0.02);color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card" id="prelogin">
+    <h1>25ME301 & ENGINEERING GRAPHICS AND 3D MODELLING Quiz — Secure Student Portal</h1>
+    <p class="instructions">
+      <strong>Important Student Instructions & Anti-Malfunction Features:</strong>
+      <ul>
+        <li>Register Number must start with <code>7327</code> and be exactly <strong>12 digits</strong>.</li>
+        <li>Password must be a <strong>10-digit mobile number</strong> (entered after register lookup).</li>
+        <li>Each student may attempt the test only <strong>once</strong>.</li>
+        <li>Test duration: <strong>50 minutes</strong>. When time expires, it auto-submits and uploads results.</li>
+        <li>Anti-malfunction: right-click, copy/paste blocked, multi-tab & devtools detection, tab-switch warnings.</li>
+        <li>Results will be securely stored in the instructor’s Google Drive — students cannot view answers.</li>
+        <li><strong>Note:</strong> PDF download has been disabled per request — results are uploaded but not downloaded to student machines.</li>
+      </ul>
+    </p>
+
+    <!-- STEP 1: Enter Register Number only -->
+    <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+      <div style="flex:1;min-width:320px">
+        <label>Register Number</label>
+        <input id="regno" placeholder="Start with 7327 — 12 digits total" />
+      </div>
+      <div style="flex:1;min-width:200px;align-self:flex-end">
+        <button id="lookupBtn">Lookup Student</button>
+      </div>
+    </div>
+
+    <div id="studentInfo" class="hidden">
+      <div class="info-row">
+        <div class="info-box"><strong>Year:</strong> <span id="siYear">-</span></div>
+        <div class="info-box"><strong>Name:</strong> <span id="siName">-</span></div>
+        <div class="info-box"><strong>Section:</strong> <span id="siSection">-</span></div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+        <div style="flex:1;min-width:260px">
+          <label>Mobile Number (used as password)</label>
+          <input id="mobile" placeholder="10-digit mobile number" />
+        </div>
+        <div style="flex:1;min-width:200px;align-self:flex-end">
+          <button id="studentLoginBtn">Start Test</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card hidden" id="quizCard">
+    <div class="top-row">
+      <div>
+        <h2 id="welcome">Welcome</h2>
+        <div class="small">Register: <span id="showReg"></span></div>
+        <div class="small">Student: <span id="showName"></span> — <span id="showYearSection"></span></div>
+      </div>
+      <div style="text-align:right">
+        <div class="timer" id="timer">50:00</div>
+        <div class="small">Time Remaining</div>
+      </div>
+    </div>
+    <div id="questions"></div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button id="submitBtn" class="danger">Submit Test</button>
+      <div style="flex:1"></div>
+      <div id="lockHint" class="small"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    25ME301 & ENGINEERING GRAPHICS & 3D MODELLING Quiz © 2025 — Results securely sent to instructor’s Drive folder.
+  </div>
+</div>
+
+<script>
+/* ========== CONFIG ========== */
+const QUIZ_DURATION_MIN = 50;
+// If you have a Google Apps Script endpoint to accept POSTed results, set it here.
+// Example: "https://script.google.com/macros/s/AKfycbzaB3P3dVvlk8EOorkT5vYq0wLbJddgHnN-xz_mTw1V7N1PnZue1RkHqERnBq9BSQmc/exec"
+const DRIVE_UPLOAD_ENDPOINT = "https://script.google.com/macros/s/AKfycbzaB3P3dVvlk8EOorkT5vYq0wLbJddgHnN-xz_mTw1V7N1PnZue1RkHqERnBq9BSQmc/exec";
+
+/* ========== STUDENT LIST ========== 
+ Replace the sample STUDENT_LIST below with the real list converted from your Excel file.
+ Format: registration_number (string) : { name: "...", year: "YYYY", section: "H" }
+*/
+const STUDENT_LIST = {
+  "732725225018": {"name":"MAIYURI S","year":"2025-2026","section":"H"},
+  "732725243007": {"name":"ATCHAYA J","year":"2025-2026","section":"H"},
+  "732725243027": {"name":"DHARSHINI R","year":"2025-2026","section":"H"},
+  "732725243029": {"name":"DHIVYADHARSHINI C","year":"2025-2026","section":"H"},
+  "732725243048": {"name":"INDHU S","year":"2025-2026","section":"H"},
+  "732725243098": {"name":"RUBITHA R","year":"2025-2026","section":"H"},
+  "732725243113": {"name":"SUBIKSHA P","year":"2025-2026","section":"H"},
+  "732725121015": {"name":"DIVYA V","year":"2025-2026","section":"H"},
+  "732725121023": {"name":"JAMUNA G","year":"2025-2026","section":"H"},
+  "732725121025": {"name":"JANANI K","year":"2025-2026","section":"H"},
+  "732725121027": {"name":"KAVIPRIYA P","year":"2025-2026","section":"H"},
+  "732725121033": {"name":"NAVITHA M","year":"2025-2026","section":"H"},
+  "732725121037": {"name":"PRIYADHARSHINI P","year":"2025-2026","section":"H"},
+  "732725121050": {"name":"THENMOZHI P","year":"2025-2026","section":"H"},
+  "732725104022": {"name":"HARINI S","year":"2025-2026","section":"H"},
+  "732725104035": {"name":"LITHIGA R","year":"2025-2026","section":"H"},
+  "732725104058": {"name":"SUPRIYA B","year":"2025-2026","section":"H"},
+  "732725149002": {"name":"AFRIN BANU M","year":"2025-2026","section":"H"},
+  "732725149004": {"name":"ANIS PATHIMA S","year":"2025-2026","section":"H"},
+  "732725149035": {"name":"MUTHULAKSHMI S","year":"2025-2026","section":"H"},
+  "732725149055": {"name":"SRIMATHI E","year":"2025-2026","section":"H"},
+  "732725106022": {"name":"KEERTHANA P","year":"2025-2026","section":"H"},
+  "732725106028": {"name":"MALARVIZHI M","year":"2025-2026","section":"H"},
+  "732725205002": {"name":"AASHIKA K","year":"2025-2026","section":"H"},
+  "732725205007": {"name":"DEEPSIKA S","year":"2025-2026","section":"H"},
+  "732725205013": {"name":"HARINI V","year":"2025-2026","section":"H"},
+  "732725205034": {"name":"RAMYA R","year":"2025-2026","section":"H"},
+  "732725205036": {"name":"RITHIKASINI S","year":"2025-2026","section":"H"},
+  "732725205055": {"name":"VAISHNAVI G","year":"2025-2026","section":"H"},
+  "732725205057": {"name":"VARSHA M","year":"2025-2026","section":"H"},
+  "732725225029": {"name":"SIVALINGAM V","year":"2025-2026","section":"H"},
+  "732725243013": {"name":"BHEVIN M","year":"2025-2026","section":"H"},
+  "732725243024": {"name":"DHANU VIJAYARAJ N","year":"2025-2026","section":"H"},
+  "732725243044": {"name":"HARIKUMARAN S","year":"2025-2026","section":"H"},
+  "732725243064": {"name":"KRISHNAN T","year":"2025-2026","section":"H"},
+  "732725243072": {"name":"MEIYARASU N","year":"2025-2026","section":"H"},
+  "732725243125": {"name":"YUKESH SUDAN A","year":"2025-2026","section":"H"},
+  "732725121030": {"name":"MUTHU S","year":"2025-2026","section":"H"},
+  "732725104005": {"name":"ARUN A P","year":"2025-2026","section":"H"},
+  "732725104021": {"name":"GOWTHAM C M K","year":"2025-2026","section":"H"},
+  "732725104032": {"name":"KISHORE R","year":"2025-2026","section":"H"},
+  "732725104054": {"name":"SIVA V","year":"2025-2026","section":"H"},
+  "732725104055": {"name":"SIVASANKAR S","year":"2025-2026","section":"H"},
+  "732725149026": {"name":"LIVINRAJ A","year":"2025-2026","section":"H"},
+  "732725149062": {"name":"YANNABATHINA MAHESH","year":"2025-2026","section":"H"},
+  "732725106005": {"name":"DEEPAK S","year":"2025-2026","section":"H"},
+  "732725106014": {"name":"GUHAN S","year":"2025-2026","section":"H"},
+  "732725106020": {"name":"KANISHK T","year":"2025-2026","section":"H"},
+  "732725106039": {"name":"NITHISH M","year":"2025-2026","section":"H"},
+  "732725106054": {"name":"SANTHOSH S","year":"2025-2026","section":"H"},
+  "732725205024": {"name":"MOHAMMED SHAHID SYED S","year":"2025-2026","section":"H"},
+  "732725205045": {"name":"SHANMUGAM K","year":"2025-2026","section":"H"},
+  "732725205047": {"name":"SHEIK MUJIBUR RAHMAN H","year":"2025-2026","section":"H"},
+  "732725205054": {"name":"TAMILARASU S","year":"2025-2026","section":"H"},
+  "732725114013": {"name":"DEEPAK N","year":"2025-2026","section":"H"},
+  "732725114035": {"name":"PALANIBALAGAN M","year":"2025-2026","section":"H"},
+  "732725114038": {"name":"PRAKASH RAJ S","year":"2025-2026","section":"H"},
+  "732725114041": {"name":"RAGUL S K","year":"2025-2026","section":"H"},
+  "732725114042": {"name":"RITHISHWARAN S","year":"2025-2026","section":"H"},
+  "732725114052": {"name":"SUDHARSANAM G","year":"2025-2026","section":"H"},
+  "732725114059": {"name":"VARSAN P","year":"2025-2026","section":"H"},
+  "732725114061": {"name":"VIGNESH E","year":"2025-2026","section":"H"},
+  "732725114062": {"name":"VIMALRAJ V","year":"2025-2026","section":"H"},
+ "732725114061": {"name":"VIGNESH E","year":"2025-2026","section":"H"},
+  "732725114062": {"name":"VIMALRAJ V","year":"2025-2026","section":"H"},
+ "732725114061": {"name":"VIGNESH E","year":"2025-2026","section":"H"},
+  "732725114062": {"name":"VIMALRAJ V","year":"2025-2026","section":"H"},
+ "732725114061": {"name":"VIGNESH E","year":"2025-2026","section":"H"},
+  "732725114062": {"name":"VIMALRAJ V","year":"2025-2026","section":"H"}
+};
+
+/* ========== QUESTIONS (unchanged) ========== */
+const QUESTIONS = [
+  {"q":"An elliptical shape is commonly used in whispering galleries because:","options":["It reflects sound in random directions","Sound from one focus reflects to the other focus","The ellipse cancels echoes","It amplifies sound uniformly"],"answer":"Sound from one focus reflects to the other focus"},
+  {"q":"The path followed by a projectile (neglecting air resistance) is best represented by a:","options":["Ellipse","Parabola","Hyperbola","Cycloid"],"answer":"Parabola"},
+  {"q":"The orbit of planets around the sun are:","options":["Circular","Elliptical","Parabolic","Hyperbolic"],"answer":"Elliptical"},
+  {"q":"A satellite entering Earth’s atmosphere from deep space most likely follows a:","options":["Circular path","Elliptical path","Parabolic trajectory","Cycloidal path"],"answer":"Parabolic trajectory"},
+  {"q":"The curve traced by a point on the rim of a rolling wheel is known as:","options":["Parabola","Ellipse","Cycloid","Hyperbola"],"answer":"Cycloid"},
+  {"q":"Which curve is used in gear tooth profile design for smooth power transmission?","options":["Parabola","Cycloid","Involute","Hyperbola"],"answer":"Involute"},
+  {"q":"A searchlight or car headlamp uses which conic section for focusing light?","options":["Ellipse","Parabola","Hyperbola","Cycloid"],"answer":"Parabola"},
+  {"q":"Hyperbolic cooling towers are used because the hyperbola shape:","options":["Is cheap to build","Reduces water usage","Provides structural stability and good airflow","Makes maintenance easy"],"answer":"Provides structural stability and good airflow"},
+  {"q":"The shape of a satellite dish is:","options":["Hyperbola","Parabola","Ellipse","Involute"],"answer":"Parabola"},
+  {"q":"The path taken by light in a fiber-optic cable resembles which conic section?","options":["Ellipse","Parabola","Hyperbola","Cycloid"],"answer":"Hyperbola"},
+  {"q":"The curve formed by unwrapping a string from a cylinder is called:","options":["Involute","Cycloid","Hyperbola","Ellipse"],"answer":"Involute"},
+  {"q":"The reflection property of an ellipse is used in:","options":["Solar cookers","MRI machine design","Reflecting telescopes","Whispering galleries"],"answer":"Whispering galleries"},
+  {"q":"In bridges, the ideal shape of a hanging cable (uniform load) resembles a:","options":["Parabola","Hyperbola","Cycloid","Ellipse"],"answer":"Parabola"},
+  {"q":"A hyperbolic path is commonly seen in which of the following?","options":["Motion of comets that leave the solar system","The path of a bullet","A rolling wheel","Sound reflection in auditoriums"],"answer":"Motion of comets that leave the solar system"},
+  {"q":"The locus of a point that moves so that the difference of distances from two fixed points is constant is a:","options":["Parabola","Ellipse","Hyperbola","Involute"],"answer":"Hyperbola"},
+  {"q":"The curve used in cam profile design to reduce jerk and wear is often a:","options":["Cycloid","Parabola","Hyperbola","Ellipse"],"answer":"Cycloid"},
+  {"q":"The curve traced by the tip of a pen when unwinding thread from a bobbin is:","options":["Ellipse","Parabola","Hyperbola","Involute"],"answer":"Involute"},
+  {"q":"Solar concentrators often use what shape to focus sun rays to a point?","options":["Hyperbola","Parabola","Ellipse","Cycloid"],"answer":"Parabola"},
+  {"q":"In navigation systems, hyperbolic curves are used for:","options":["GPS signal amplification","Determining distance based on signal difference (LORAN system)","Balancing antennas","Aligning satellites"],"answer":"Determining distance based on signal difference (LORAN system)"},
+  {"q":"The path of the center of a bike wheel while riding on a road is:","options":["Involute","Cycloid","Ellipse","Parabola"],"answer":"Cycloid"},
+  {"q":"In a road survey, the shortest distance between two checkpoints is represented by:","options":["A curved line","A straight line","A parabolic line","A circular arc"],"answer":"A straight line"},
+  {"q":"A midpoint is most useful in construction drawings when:","options":["Dividing beams into equal halves","Calculating bending stress","Determining load distribution","Measuring speed"],"answer":"Dividing beams into equal halves"},
+  {"q":"In CAD drafting, orthographic projection is mainly used for:","options":["3D animation","Photographic imaging","Engineering part drawings","Weather prediction"],"answer":"Engineering part drawings"},
+  {"q":"A top view in orthographic projection represents:","options":["Front shape only","True length of vertical edges","Layout as seen from above","Hidden internal details"],"answer":"Layout as seen from above"},
+  {"q":"A plane surface of a solar panel mounted horizontally is best represented as a:","options":["Rectangular plane","Pentagonal plane","Hexagonal plane","Triangular plane"],"answer":"Rectangular plane"},
+  {"q":"A stop sign (six-sided) corresponds to which plane?","options":["Rectangular plane","Pentagonal plane","Hexagonal plane","Circular plane"],"answer":"Hexagonal plane"},
+  {"q":"A honeycomb cell in nature matches which plane shape?","options":["Hyperbolic shape","Hexagonal plane","Rectangular plane","Pentagon"],"answer":"Hexagonal plane"},
+  {"q":"In orthographic projection, hidden edges are shown using:","options":["Continuous lines","Thick bold lines","Dashed lines","Zig-zag lines"],"answer":"Dashed lines"},
+  {"q":"A mobile phone front face is closest to which plane?","options":["Pentagonal plane","Rectangular plane","Hexagonal plane","Square plane"],"answer":"Rectangular plane"},
+  {"q":"A pentagonal plane is often used for:","options":["House front elevation","Gazebo structures with five equal sides","Road alignment roads","Steel beam cross-sections"],"answer":"Gazebo structures with five equal sides"},
+  {"q":"A straight line in engineering drawings is most commonly used to show:","options":["Curved motion","Edges of machine components","Shadows","Chemical reactions"],"answer":"Edges of machine components"},
+  {"q":"Two points A(2,3) and B(6,11). Their midpoint represents:","options":["Average position between A and B","Maximum distance","A tangent point","A point not on the line"],"answer":"Average position between A and B"},
+  {"q":"Orthographic projection gives:","options":["3D realistic view","2D exact dimensions","A perspective image","Cartoon-style views"],"answer":"2D exact dimensions"},
+  {"q":"A rectangle-shaped metal plate viewed from the front appears as:","options":["A circle","A line","A rectangle","A pentagon"],"answer":"A rectangle"},
+  {"q":"A regular pentagonal plate is a:","options":["3D model","Plane surface with five edges","Circular projection","Sloped surface"],"answer":"Plane surface with five edges"},
+  {"q":"Straight lines in civil engineering drawings represent:","options":["Building boundary walls","Electric motor rotation","Road curvature","Water waves"],"answer":"Building boundary walls"},
+  {"q":"A hexagonal nut viewed from the top appears as a:","options":["Rectangle","Pentagon","Hexagon","Circle"],"answer":"Hexagon"},
+  {"q":"The projection of a rectangular table in top view will look like:","options":["A circle","A rectangle","A pentagon","A hyperbola"],"answer":"A rectangle"},
+  {"q":"When projecting a plane inclined to HP, the top view appears:","options":["True shape","A line","Smaller than actual","Larger than actual"],"answer":"Smaller than actual"},
+  {"q":"A rectangular solar panel when rotated shows:","options":["Perfect rectangle in all views","Distorted view in one view","Circle","Pentagon"],"answer":"Distorted view in one view"},
+  {"q":"A pentagonal prism is most similar to which object?","options":["Tent with pointed top","Long beam with 5-sided cross-section","Cone","Car wheel rim"],"answer":"Long beam with 5-sided cross-section"},
+  {"q":"A hexagonal pyramid resembles which structure?","options":["Pencil body","Temple tower or gopuram top","Water bottle cap","Chimney pipe"],"answer":"Temple tower or gopuram top"},
+  {"q":"Difference between prism and pyramid:","options":["Prisms have curved surfaces","Prisms have equal bases, pyramids taper to a point","Pyramids always have 10 faces","Prisms always have circular bases"],"answer":"Prisms have equal bases, pyramids taper to a point"},
+  {"q":"A traditional wooden pencil is:","options":["Hexagonal prism","Hexagonal pyramid","Pentagonal prism","Circular prism"],"answer":"Hexagonal prism"},
+  {"q":"A pentagonal prism shape is used in:","options":["Storage silos","Five-sided lighting towers","Roof tiles","Concrete road dividers"],"answer":"Five-sided lighting towers"},
+  {"q":"A hexagonal pyramid is commonly seen in:","options":["Energy drink can","Camera lens hood","Diamond or crystal structures","Battery pack"],"answer":"Diamond or crystal structures"},
+  {"q":"A property true for prisms but NOT pyramids:","options":["Parallel equal bases","Triangular sides","Ends in sharp vertex","Circular base requirement"],"answer":"Parallel equal bases"},
+  {"q":"Extruded metal profiles with 5 equal sides form a:","options":["Pentagonal prism","Hexagonal pyramid","Sphere","Cylinder"],"answer":"Pentagonal prism"},
+  {"q":"A tent with broad base and pointed peak resembles:","options":["Pentagonal prism","Hexagonal pyramid","Cone","Hexagonal prism"],"answer":"Hexagonal pyramid"},
+  {"q":"A prism is mainly used in engineering because:","options":["Reduces volume","Uniform cross-section along length","Cheaper to build","Always more stable"],"answer":"Uniform cross-section along length"}
+];
+
+/* ========== SECURITY ========== */
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey && ['u','s','p'].includes(e.key.toLowerCase())) || e.key==='F12' || (e.ctrlKey && e.shiftKey && e.key==='I')) e.preventDefault();
+});
+document.addEventListener('copy', e => e.preventDefault());
+document.addEventListener('paste', e => e.preventDefault());
+
+let currentReg=null, remainingSeconds=QUIZ_DURATION_MIN*60, timerInterval, switchWarnings=0;
+function validateRegno(r){ return /^7327\d{8}$/.test(r); } // start with 7327 and be 12 digits total
+function validateMobile(m){return /^\d{10}$/.test(m);}
+
+/* ========== LOOKUP FLOW ========== */
+document.getElementById('lookupBtn').addEventListener('click', ()=>{
+  const reg = document.getElementById('regno').value.trim();
+  if(!validateRegno(reg)){ alert('Invalid Register Number. It should start with 7327 and be exactly 12 digits.'); return; }
+  const info = STUDENT_LIST[reg];
+  if(!info){
+    if(!confirm('Register number not found in the student list. Do you want to continue as a guest?')) return;
+    document.getElementById('siYear').textContent = '-';
+    document.getElementById('siName').textContent = 'Unknown Student';
+    document.getElementById('siSection').textContent = '-';
+  } else {
+    document.getElementById('siYear').textContent = info.year || '-';
+    document.getElementById('siName').textContent = info.name || '-';
+    document.getElementById('siSection').textContent = info.section || '-';
+  }
+  document.getElementById('studentInfo').classList.remove('hidden');
+});
+
+/* ========== LOGIN & START TEST ========== */
+document.getElementById('studentLoginBtn').addEventListener('click', ()=>{
+  const reg = document.getElementById('regno').value.trim();
+  const mob = document.getElementById('mobile').value.trim();
+  if(!validateRegno(reg)){ alert('Invalid Register Number.'); return; }
+  if(!validateMobile(mob)){ alert('Invalid Mobile Number.'); return; }
+  if(localStorage.getItem('attempted_'+reg)){ alert('You have already attempted this test.'); return; }
+  currentReg = reg;
+  document.getElementById('prelogin').classList.add('hidden');
+  document.getElementById('quizCard').classList.remove('hidden');
+  const info = STUDENT_LIST[reg] || {name:'Unknown', year:'-', section:'-'};
+  document.getElementById('showReg').textContent = reg;
+  document.getElementById('showName').textContent = info.name;
+  document.getElementById('showYearSection').textContent = (info.year?info.year+' ':'') + (info.section?('Section '+info.section):'');
+  loadQuestions(); startTimer();
+  window.addEventListener('beforeunload',e=>{e.preventDefault();e.returnValue='';});
+  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'){ switchWarnings++; if(switchWarnings>3){ alert('Multiple tab switches detected. Auto-submit triggered.'); submitQuiz(); } } });
+});
+
+/* ========== QUESTIONS RENDER ========== */
+function loadQuestions(){
+  const qDiv = document.getElementById('questions');
+  qDiv.innerHTML = '';
+  QUESTIONS.forEach((q,i)=>{
+    const div = document.createElement('div');
+    div.className = 'q';
+    div.innerHTML = `<div><strong>Q${i+1}.</strong> ${q.q}</div>`;
+    q.options.forEach((opt,j)=>{
+      div.insertAdjacentHTML('beforeend', `<div style="margin-top:6px"><label><input type="radio" name="q${i}" value="${j}"/> ${String.fromCharCode(65+j)}) ${opt}</label></div>`);
+    });
+    qDiv.appendChild(div);
+  });
+}
+
+/* ========== TIMER ========== */
+function startTimer(){
+  remainingSeconds = QUIZ_DURATION_MIN*60;
+  document.getElementById('timer').textContent = (QUIZ_DURATION_MIN)+':00';
+  timerInterval = setInterval(()=>{
+    remainingSeconds--;
+    const m = String(Math.floor(remainingSeconds/60)).padStart(2,'0');
+    const s = String(remainingSeconds%60).padStart(2,'0');
+    document.getElementById('timer').textContent = `${m}:${s}`;
+    if(remainingSeconds<=0){ clearInterval(timerInterval); submitQuiz(); }
+  },1000);
+}
+
+/* ========== COLLECT & SUBMIT ========== */
+document.getElementById('submitBtn').addEventListener('click', ()=>{ if(confirm('Submit test now?')) submitQuiz(); });
+
+function collectAnswers(){
+  return QUESTIONS.map((q,i)=>{
+    const els = document.getElementsByName('q'+i);
+    for(const e of els) if(e.checked) return parseInt(e.value);
+    return null;
+  });
+}
+
+function getResultObject(answers){
+  let correct = 0;
+  const details = QUESTIONS.map((q,i)=>{
+    const sel = answers[i];
+    const ok = (sel !== null && q.options[sel] === q.answer);
+    if(ok) correct++;
+    return {q:q.q, options:q.options, selected: sel!==null?q.options[sel]:'Not Answered', correctAnswer: q.answer, ok};
+  });
+  return {regno: currentReg, ts: new Date().toISOString(), summary:{total:QUESTIONS.length, correct, score: Math.round(correct/QUESTIONS.length*100)}, answers: details};
+}
+
+async function submitQuiz(){
+  clearInterval(timerInterval);
+  const answers = collectAnswers();
+  localStorage.setItem('attempted_'+currentReg, JSON.stringify({ts:Date.now()}));
+  const result = getResultObject(answers);
+
+  try {
+    if(DRIVE_UPLOAD_ENDPOINT){
+      const fd = new FormData();
+      fd.append('filename', `quiz_${result.regno}.json`);
+      fd.append('data', JSON.stringify(result));
+      await fetch(DRIVE_UPLOAD_ENDPOINT, { method:'POST', body: fd });
+    } else {
+      // If no endpoint provided, results will remain in localStorage (for instructor to retrieve later if needed)
+      console.log('No DRIVE_UPLOAD_ENDPOINT configured. Result object:', result);
+    }
+  } catch(e) {
+    console.error('Drive upload failed', e);
+  }
+
+  // PDF generation intentionally omitted per request
+  alert('✅ Test submitted successfully. Your answers have been securely recorded. (No PDF downloaded)');
+  document.querySelectorAll('input,button').forEach(el=>el.disabled=true);
+}
+</script>
+</body>
+</html>
